@@ -1,0 +1,8 @@
+{
+  "mqtt": {"host": "localhost", "port": 1883, "tls": false},
+  "prefix": "airguard",
+  "sensors": {
+    "sensor-1": {"label": "Room 1", "bluetooth": "", "zigbee_topic": "zigbee2mqtt/sensor-1"},
+    "sensor-2": {"label": "Room 2", "bluetooth": "", "zigbee_topic": "zigbee2mqtt/sensor-2"}
+  }
+}
