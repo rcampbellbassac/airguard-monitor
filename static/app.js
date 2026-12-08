@@ -21,26 +21,37 @@ function timestamp(value) {
   return Number.isFinite(date.getTime()) ? timeFormat.format(date) : null;
 }
 
-function reading(label, value, unit, digits) {
+function reading(label, text, available) {
   const item = element("div");
-  const available = Number.isFinite(value);
-  const text = available ? value.toFixed(digits) + unit : "Unavailable";
-  item.append(element("dt", label), element("dd", text, available ? "" : "unavailable"));
+  item.append(element("dt", label), element("dd", available ? text : "Unavailable", available ? "" : "unavailable"));
   return item;
 }
 
 function renderSensor(sensor) {
   const card = element("article");
   const data = element("dl", undefined, "readings");
-  data.append(
-    reading("Temperature", sensor.temperature, " °C", 1),
-    reading("Humidity", sensor.humidity, "%", 0),
-  );
+  const hasTemp = Number.isFinite(sensor.temperature);
+  const tempF = hasTemp ? sensor.temperature * 9 / 5 + 32 : NaN;
+  const tempText = hasTemp ? `${tempF.toFixed(1)} °F` : "";
+  const tempSub = hasTemp ? `${sensor.temperature.toFixed(1)} °C` : null;
+
+  const tempItem = reading("Temperature", tempText, hasTemp);
+  if (tempSub) tempItem.append(element("p", tempSub, "sub"));
+
+  const hasHum = Number.isFinite(sensor.humidity);
+  const humItem = reading("Humidity", hasHum ? `${sensor.humidity.toFixed(1)}%` : "", hasHum);
+
+  const hasBat = Number.isFinite(sensor.battery);
+  const batItem = reading("Battery", hasBat ? `${Math.round(sensor.battery)}%` : "", hasBat);
+
+  data.append(tempItem, humItem, batItem);
+
   const updated = timestamp(sensor.updated_at);
+  const via = sensor.source ? ` via ${sensor.source}` : "";
   card.append(
     element("h3", sensor.label || sensor.id),
     data,
-    element("p", updated ? "Reading updated " + updated : "Waiting for sensor data", "detail"),
+    element("p", updated ? `Updated ${updated}${via}` : "Waiting for sensor data", "detail"),
   );
   return card;
 }
@@ -58,9 +69,16 @@ function renderReceiver(receiver, labels) {
     const item = element("li");
     const seen = timestamp(observation.last_seen);
     const signal = Number.isFinite(observation.rssi) ? observation.rssi + " dBm" : "Signal unavailable";
+    const parts = [signal];
+    if (Number.isFinite(observation.temperature)) {
+      const f = observation.temperature * 9 / 5 + 32;
+      parts.push(`${f.toFixed(1)} °F (${observation.temperature.toFixed(1)} °C)`);
+    }
+    if (Number.isFinite(observation.humidity)) parts.push(`${observation.humidity.toFixed(0)}% RH`);
+    if (seen) parts.push("Seen " + seen);
     item.append(
       element("strong", labels.get(observation.id) || observation.id),
-      element("p", seen ? signal + " · Seen " + seen : signal, "detail"),
+      element("p", parts.join(" · "), "detail"),
     );
     list.append(item);
   }

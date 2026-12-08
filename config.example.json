@@ -1,8 +1,9 @@
 {
-  "mqtt": {"host": "localhost", "port": 1883, "tls": false},
   "prefix": "airguard",
+  "key_file": "~/.config/airguard-monitor/device_keys.json",
+  "mqtt": {"host": "localhost", "port": 1883, "tls": false},
   "sensors": {
-    "sensor-1": {"label": "Room 1", "bluetooth": "", "zigbee_topic": "zigbee2mqtt/sensor-1"},
-    "sensor-2": {"label": "Room 2", "bluetooth": "", "zigbee_topic": "zigbee2mqtt/sensor-2"}
+    "sensor-1": {"label": "Room 1", "bluetooth": "", "device_id": "", "zigbee_topic": "zigbee2mqtt/sensor-1"},
+    "sensor-2": {"label": "Room 2", "bluetooth": "", "device_id": "", "zigbee_topic": "zigbee2mqtt/sensor-2"}
   }
 }

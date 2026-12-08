@@ -28,8 +28,9 @@ h3 { font-size: 1.17rem; overflow-wrap: anywhere; }
 section { margin-top: 2rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
 article { padding: 1.2rem; background: #fff; border: 1px solid #d8e5e3; border-radius: 1rem; }
-.readings { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; margin: 1rem 0; }
-dt, .detail { color: #486366; font-size: .9rem; }
+.readings { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; margin: 1rem 0; }
+dt, .detail, .sub { color: #486366; font-size: .9rem; }
+.sub { font-size: .85rem; margin-top: .1rem; }
 dd { margin: 0; font-size: clamp(1.4rem, 4vw, 2.1rem); font-weight: 650; font-variant-numeric: tabular-nums; }
 ul { padding: 0; list-style: none; margin: .9rem 0 0; }
 li { padding: .65rem 0; border-top: 1px solid #e3ecea; overflow-wrap: anywhere; }
