@@ -26,3 +26,7 @@ The [Zigbee2MQTT model entry](https://www.zigbee2mqtt.io/devices/SNZB-02DR2.html
 3. Once an authorized measurement exchange is available, compare the decoded values against the LCD at several different temperature and humidity points. Implement the reader independently, then test both devices and Home Assistant discovery with actual measurements.
 
 See [protocol observations](PROTOCOL.md) for passive advertisements, GATT reads, the packet capture and firmware limits. Preserve the existing receiver services so the dashboard continues to show real sightings while measurement work is in progress.
+
+## Android bytecode follow-up
+
+The same official APK contains six Dalvik files (`classes.dex` through `classes6.dex`). Inspected their string tables and disassembled the relevant methods offline with [Androguard](https://github.com/androguard/androguard). The full control UUID strings occur in `classes5.dex`; their Dalvik references initialize constants in two classes that are called by `com.pair.bluetooth.coolkit.BLEPairModule` and `com.pair.bluetooth.opulinks.BLEReactModule`. The surrounding public method names identify BLE setup and Wi-Fi provisioning, including `scanWifiList`, `connectWifiBySsid`, `postNetInfo` and `getDeviceInfo`. No named AirGuard parser, AirGuard model reference, or AirGuard measurement opcode was identified by this pass. This was a targeted bytecode inspection and cannot exclude logic whose identifiers are stripped or delivered separately.
