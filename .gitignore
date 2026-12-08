@@ -1,3 +1,28 @@
-/config.json
+# Runtime settings and device identities
+/config*.json
+!/config.example.json
+/private/
+/state/
+*-state.json
+receiver.json
+.env
+.env.*
+*.local.json
+
+# Packet captures, vendor artifacts, and inspection output
+/captures/
+/artifacts/
+/scratch/
+*.btsnoop
+*.pcap
+*.pcapng
+*.apk
+*.apks
+*.dex
+*.hbc
+*.ota
+*.log
+
+# Local Python tooling
 /.venv/
 __pycache__/
