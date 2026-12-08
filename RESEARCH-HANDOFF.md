@@ -21,8 +21,10 @@ The [Zigbee2MQTT model entry](https://www.zigbee2mqtt.io/devices/SNZB-02DR2.html
 
 ## Where to resume
 
-1. Look for public or authorized distribution of the AirGuard device profile. Start from the client metadata path above. Verify the model on any candidate before treating it as evidence.
-2. If the profile remains unavailable, an authorized exchange from a normally provisioned AirGuard on a disposable test device is the remaining observation path. It would require permission and a Bluetooth-capable test device or environment. Keep any provisioning secrets, packet traces, device identifiers, and vendor binaries private.
+A later static pass (see [PROTOCOL.md](PROTOCOL.md), "Deeper static pass") closed two of the three candidate sources: the public firmware image is AES-ECB encrypted with a chip-resident key, and the base APK carries only shared provisioning and OTA transport. The device is **eWeLink UIID 7038**, and its measurement logic ships only in a runtime-downloaded per-UIID bundle reached through the vendor's authenticated, region-based dynamic-config API. Static analysis of public artifacts alone therefore cannot recover the BLE measurement protocol.
+
+1. The measurement command and response format are in the UIID 7038 dynamic bundle. Obtaining it means an authenticated request to the vendor's resource servers, which is outside this project's network policy. This path is not pursued here.
+2. The remaining decode path is an authorized BLE exchange captured from a normally provisioned AirGuard in an **isolated test environment**, with the vendor app run only there. It requires the owner's agreement, an account, and a Bluetooth-capable test device or emulator kept off the main network. Decode the `bbb0` command and `bbb1` response offline and reimplement the reader independently. Keep any provisioning secrets, packet traces, device identifiers, and vendor binaries private.
 3. Once an authorized measurement exchange is available, compare the decoded values against the LCD at several different temperature and humidity points. Implement the reader independently, then test both devices and Home Assistant discovery with actual measurements.
 
 See [protocol observations](PROTOCOL.md) for passive advertisements, GATT reads, the packet capture and firmware limits. Preserve the existing receiver services so the dashboard continues to show real sightings while measurement work is in progress.
