@@ -48,6 +48,5 @@ cd research
    No pairing button press is required once `secretKey` is known.
 3. Send XOR-masked control frames (`<u16 LE cmd><u16 LE len><xor([0x02, tsn, ...], key)>`):
    - `0x0101` -> `0x0102`: battery percentage (`body[0]`).
-   - `0x0110` -> `0x0111`: live temperature & humidity (`<HH`, 2x uint16 LE;
-     `raw_rh / 100.0` is %RH, `raw_temp` bit/offset check against physical LCD
-     in progress).
+   - `0x0110` -> `0x0111`: live temperature & humidity (`<hH`: `int16 LE / 100.0` °C,
+     `uint16 LE / 100.0` %RH; verified against physical LCD).

@@ -28,9 +28,10 @@ Verified wire protocol (service 0000aaaa, TX 0000bbb0, RX 0000bbb1):
         tsn   = 1..255 incrementing sequence byte
       ciphertext = bytes(b ^ key[i % 16] for i, b in enumerate(plaintext))
       0x0101 -> 0x0102: battery percentage (body[0], e.g. 0x64 = 100%)
-      0x0110 -> 0x0111: live temperature & humidity (2x uint16 LE: raw_t, raw_rh)
-                        raw_rh / 100.0 = %RH; raw_t scaling/flag bit under
-                        final LCD cross-check.
+      0x0110 -> 0x0111: live temperature & humidity (<hH: int16 LE temp_c*100,
+                        uint16 LE humidity_pct*100; verified against LCD)
+      0x0115 -> 0x0116: calibration offsets (6 bytes; set via 0x0108)
+      0x0119 -> 0x011A: reporting config (11 bytes; temp 6B set via 0x0107)
 """
 import argparse
 import asyncio
@@ -220,8 +221,12 @@ class AirGuardSession:
         rcmd, _, _, body = await self.control_request(CMD_TEMP_HUM_REQ)
         if rcmd != CMD_TEMP_HUM_RESP or len(body) < 4:
             raise RuntimeError(f"unexpected temp/hum reply cmd=0x{rcmd:04x} body={body.hex()}")
-        raw_t, raw_rh = struct.unpack_from("<HH", body, 0)
+        raw_t, raw_rh = struct.unpack_from("<hH", body, 0)
         return raw_t, raw_rh
+
+    async def read_temp_humidity(self):
+        raw_t, raw_rh = await self.read_temp_humidity_raw()
+        return round(raw_t / 100.0, 2), round(raw_rh / 100.0, 2)
 
 
 async def poll_once(address: str, secret_key_hex: str):
@@ -234,12 +239,12 @@ async def poll_once(address: str, secret_key_hex: str):
         await sess.start()
         await sess.authenticate()
         battery = await sess.read_battery()
-        raw_t, raw_rh = await sess.read_temp_humidity_raw()
+        temp_c, rh = await sess.read_temp_humidity()
         return {
             "battery_pct": battery,
-            "raw_temp": raw_t,
-            "raw_humidity": raw_rh,
-            "humidity_pct": round(raw_rh / 100.0, 2),
+            "temperature_c": temp_c,
+            "temperature_f": round(temp_c * 9.0 / 5.0 + 32.0, 2),
+            "humidity_pct": rh,
         }
 
 

@@ -180,14 +180,13 @@ Verified read commands on SNZB-02DR2 (UIID 7038):
 | Request | Response | Payload (after `flags`, `tsn`) | Meaning |
 | --- | --- | --- | --- |
 | `0x0101` | `0x0102` | `1 byte` (`uint8`) | Battery level percentage (e.g. `0x64` = 100%) |
-| `0x0110` | `0x0111` | `4 bytes` (`<HH`, 2x `uint16 LE`) | Live temperature (`raw_t`) and relative humidity (`raw_rh / 100.0` = %RH) |
-| `0x0115` | `0x0116` | `6 bytes` | Sensor calibration/offset block (all zeros on an untouched unit) |
+| `0x0110` | `0x0111` | `4 bytes` (`<hH`) | Live temperature (`int16 LE / 100.0` °C) and relative humidity (`uint16 LE / 100.0` %RH); **LCD-verified to 0.1 °F** |
+| `0x0115` | `0x0116` | `6 bytes` | Sensor calibration offset block (set via `0x0108`; `000000000000` = zero offset) |
 | `0x0117` | `0x0118` | `1 byte` | Display/unit setting (`0x00` on factory default) |
-| `0x0119` | `0x011A` | `11 bytes` | Reporting threshold/interval config (`<HHH B HH` observed on factory default: temp delta 20 / min 5s / max 3600s, RH delta 100 / min 5s / max 3600s) |
+| `0x0119` | `0x011A` | `11 bytes` | Reporting threshold/interval config (`<HHH B HH`: temp delta 20 / min 5s / max 3600s, RH delta 100 / min 5s / max 3600s; temp 6B set via `0x0107`) |
 | `0x010C` | `0x010D` | multi-frame | Stored history records (`0xFF`-filled when empty) |
-| (write cmds) | `0xFFFF` | `2 bytes` | Common status ACK (`0x00 0x00` = success) |
+| `0x0107` / `0x0108` | `0xFFFF` | `2 bytes` | Config write commands -> common status ACK (`0x00 0x00` = success) |
 
-### Remaining verification item
+### Next step
 
-- Confirm the exact `raw_t` encoding in `0x0111` against the physical LCD on both units (an untouched unit returned `raw_t = 1870` = `18.70 °C`, `raw_rh = 4940` = `49.40%`; a unit that had earlier received empty-payload probes on write opcodes returned `raw_t` with bit `0x1000` / `+4096` or an offset set, which needs a physical LCD cross-check).
 - Wire `research/coolkit_ble.py` into `monitor.py` so the receivers publish real local BLE temperature, humidity, and battery readings to the dashboard and Home Assistant.
