@@ -8,7 +8,7 @@ A private dashboard for SONOFF AirGuard TH (SNZB-02DR2). A Linux receiver scans 
 - **Zigbee:** Zigbee2MQTT supports the model's standard temperature and humidity reports and creates Home Assistant entities through its MQTT discovery. Enable Zigbee2MQTT Home Assistant discovery, pair each sensor, and use the corresponding device state topic in the dashboard config. The same MQTT broker can carry both kinds of messages.
 - SONOFF documents that Zigbee pairing disables Bluetooth Proximity Mode. Bluetooth visibility can therefore disappear after a sensor joins Zigbee. The two receiver cards show their last observations and the time of the latest receiver update.
 
-See the [device manual](https://support.sonoff.tech/snzb-02dr2-usermanual/) and the [Zigbee2MQTT device reference](https://www.zigbee2mqtt.io/devices/SNZB-02DR2.html).
+See the [protocol investigation](PROTOCOL.md), [device manual](https://support.sonoff.tech/snzb-02dr2-usermanual/) and the [Zigbee2MQTT device reference](https://www.zigbee2mqtt.io/devices/SNZB-02DR2.html).
 
 ## Run
 
