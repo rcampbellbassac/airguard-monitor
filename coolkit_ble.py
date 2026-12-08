@@ -99,6 +99,14 @@ class AirGuardSession:
         await self.client.start_notify(RX, self._on_notify)
         await asyncio.sleep(0.15)
 
+    async def stop(self):
+        try:
+            if self.client.is_connected:
+                await self.client.stop_notify(RX)
+                await asyncio.sleep(0.15)
+        except Exception:
+            pass
+
     async def send_recv(self, pkt: bytes, timeout: float = 3.0) -> bytes:
         self._buf.clear()
         self._ev.clear()
@@ -184,8 +192,11 @@ async def poll_sensor(
         raise RuntimeError(f"device {address} not advertising")
     async with BleakClient(dev, timeout=connect_timeout) as client:
         sess = AirGuardSession(client, key)
-        await sess.start()
-        await sess.authenticate()
-        battery = await sess.read_battery()
-        temp_c, humidity = await sess.read_temp_humidity()
-        return {"temperature": temp_c, "humidity": humidity, "battery": battery}
+        try:
+            await sess.start()
+            await sess.authenticate()
+            battery = await sess.read_battery()
+            temp_c, humidity = await sess.read_temp_humidity()
+            return {"temperature": temp_c, "humidity": humidity, "battery": battery}
+        finally:
+            await sess.stop()

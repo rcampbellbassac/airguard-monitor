@@ -136,6 +136,43 @@ def valid_readings(payload: dict) -> dict:
     return values
 
 
+async def _run_btctl(*args: str, timeout: float = 5.0) -> tuple[int, str]:
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "bluetoothctl",
+            *args,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        return proc.returncode or 0, out.decode("utf-8", errors="replace")
+    except Exception as exc:
+        return -1, str(exc)
+
+
+async def recover_bluetooth(sensor_addrs: set[str]) -> str:
+    """Self-heal a wedged BlueZ adapter without interrupting unrelated Bluetooth devices."""
+    rc, out = await _run_btctl("devices", "Connected")
+    other_connected = []
+    if rc == 0:
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == "Device":
+                mac = parts[1].upper()
+                if mac not in sensor_addrs:
+                    other_connected.append(mac)
+    if other_connected:
+        for mac in sorted(sensor_addrs):
+            await _run_btctl("remove", mac)
+        await asyncio.sleep(1.0)
+        return f"removed cached sensor devices (kept {len(other_connected)} unrelated BT connection(s))"
+    await _run_btctl("power", "off")
+    await asyncio.sleep(2.0)
+    await _run_btctl("power", "on")
+    await asyncio.sleep(2.0)
+    return "power-cycled Bluetooth adapter"
+
+
 async def scan(config, client, receiver, state_file, key_file: Path | None = None, poll_interval: float = 60.0):
     from bleak import BleakScanner
 
@@ -175,6 +212,8 @@ async def scan(config, client, receiver, state_file, key_file: Path | None = Non
 
     next_poll = 0.0
     scan_window = 15.0
+    consecutive_fail_cycles = 0
+    last_bt_recovery = -600.0
 
     while True:
         # 1) Passive BLE advertisement scan window (updates RSSI + last_seen)
@@ -191,8 +230,15 @@ async def scan(config, client, receiver, state_file, key_file: Path | None = Non
         if sensor_keys and now >= next_poll:
             next_poll = now + max(poll_interval, 20.0)
             await asyncio.sleep(1.0)
+            attempted = 0
+            succeeded = 0
+            now_wall = time.time()
             for sensor_id, sk in sensor_keys.items():
                 addr = config["sensors"][sensor_id]["bluetooth"]
+                last_seen_ts = parse_ts(seen.get(sensor_id, {}).get("last_seen"))
+                if seen and last_seen_ts and (now_wall - last_seen_ts) > 600:
+                    continue
+                attempted += 1
                 try:
                     reading = await coolkit_ble.poll_sensor(addr, sk, device=devices.get(sensor_id))
                     ts = utc_now()
@@ -204,6 +250,7 @@ async def scan(config, client, receiver, state_file, key_file: Path | None = Non
                         reading_at=ts,
                         last_seen=ts,
                     )
+                    succeeded += 1
                     LOG.info(
                         "polled %s: %.2f C, %.2f%% RH, %d%% bat",
                         sensor_id,
@@ -232,8 +279,19 @@ async def scan(config, client, receiver, state_file, key_file: Path | None = Non
                 except Exception as exc:
                     devices.pop(sensor_id, None)
                     LOG.warning("BLE poll failed for %s: %s: %s", sensor_id, type(exc).__name__, exc)
-                await asyncio.sleep(1.0)
+                await asyncio.sleep(1.5)
             flush()
+            if succeeded > 0:
+                consecutive_fail_cycles = 0
+            elif attempted > 0:
+                consecutive_fail_cycles += 1
+                if consecutive_fail_cycles >= 3 and (time.monotonic() - last_bt_recovery) >= 600.0:
+                    devices.clear()
+                    action = await recover_bluetooth(set(addresses.keys()))
+                    LOG.warning("BlueZ recovery after %d failed poll cycles: %s", consecutive_fail_cycles, action)
+                    consecutive_fail_cycles = 0
+                    last_bt_recovery = time.monotonic()
+                    next_poll = time.monotonic() + 20.0
 
 
 def serve(config, address, port, state_files):
