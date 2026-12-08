@@ -1,6 +1,8 @@
 # SNZB-02DR2 Bluetooth research handoff
 
-This project aims to read temperature and humidity over Bluetooth from two SONOFF AirGuard TH units, then report real measurements to an independently implemented dashboard and Home Assistant. The deployed receivers already report sighting time and RSSI. No live Bluetooth temperature or humidity has been decoded.
+This project aims to read temperature and humidity over Bluetooth from two SONOFF AirGuard TH units, then report real measurements to an independently implemented dashboard and Home Assistant. The deployed receivers already report sighting time and RSSI. No live Bluetooth temperature or humidity has been decoded yet.
+
+> **Status 2026-12-07 — CoolKit BLE auth cracked and live-verified.** The CoolKit control/auth protocol has been fully reconstructed from the public APK and confirmed against a real device: `getDeviceInfo` (cmd 9) leaks the device's own `apikey` unauthenticated, and the AES/Base64 auth (cmd 0 → cmd 1) succeeds offline with no app and no cloud. A clean-room reimplementation is in [`research/coolkit_ble.py`](research/coolkit_ble.py). See [PROTOCOL.md → "Live BLE verification (2026-12-07)"](PROTOCOL.md) for the full handshake and the exact working write recipe. Two things remain: decrypting the cmd-1 `device_code` (key folds in a session value — capture with a fixed `app_uuid` and brute-match), and finding the measurement opcode (not in the base protocol; probe after auth). **Next action: `research/ckcrack.py` in pairing mode.**
 
 ## Reproduce the static evidence
 

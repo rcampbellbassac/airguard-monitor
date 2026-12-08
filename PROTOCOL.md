@@ -78,3 +78,67 @@ Per-UIID device logic is addressed at the virtual path `assets/js/bussiness/devi
 ### Conclusion of the static pass
 
 The BLE measurement command and its response format live in the runtime-downloaded UIID 7038 bundle, reached only through the vendor's authenticated, region-based dynamic-config API. They are present in neither the public firmware image (encrypted) nor the public APK (which carries only shared transport and the UIID's images). Static analysis of public artifacts alone cannot recover the measurement protocol. The remaining decode path is a locally captured, normally authorised BLE exchange from an isolated test environment, decoded and reimplemented offline. Reaching the vendor's resource servers is out of scope for this project's network policy.
+
+---
+
+## Live BLE verification (2026-12-07) — CoolKit handshake reconstructed and confirmed
+
+The static pass above concluded the *measurement* opcode is not in public artifacts. That still holds. But the CoolKit BLE **control/auth protocol itself was fully reconstructed from the public APK and then live-verified** against a factory-fresh SNZB-02DR2 on the owner's own hardware — no vendor app, no cloud, no network to China. A clean-room reimplementation is in [`research/coolkit_ble.py`](research/coolkit_ble.py).
+
+### Frame format (confirmed)
+
+```
+<uint16 LE cmd_id><uint16 LE data_len><data[data_len]>
+```
+The notify side reassembles fragments and waits until `data_len+4` bytes have arrived (`CoolKitBLEPacket.m()` in `classes5.dex`).
+
+### Command table (from `fa.b` builders / `m()` response parser)
+
+| cmd_id | request | response cmd_id |
+| --- | --- | --- |
+| 0 | blueToothAuth | 1 |
+| 2 | blueToothConfirmAuth | 3 |
+| 4 | scanWifiEnd | 5 |
+| 7 | connectWifi | 8 |
+| 9 | getDeviceInfo | 10 |
+| 11 | postNetInfo | 12 |
+| 13 | connectWifi (v2) | 14 |
+| 15 | getDeviceConnectIp | 16 |
+
+Every base-protocol command is provisioning or info. There is **no measurement command in the base protocol** — consistent with the static finding that the UIID-7038 measurement logic ships only in the runtime dynamic bundle.
+
+### getDeviceInfo (cmd 9) is unauthenticated and leaks the apikey
+
+Writing `09 00 00 00` to `bbb0` (no auth required) returns on `bbb1` (cmd_id 10):
+
+```
+[1B len][deviceid ascii][1B len][apikey ascii][1B len][chipid ascii]
+```
+
+The app's own log string is `decodeDeviceInfoResp deviceid:...,apikey:...,chipid:...` (`CoolKitBLEPacket.k()`). **The device hands out its own apikey over BLE, unauthenticated** — this is the secret the whole auth needs, so no cloud lookup of the apikey is required. (apikey is a 64-char base64 string; chipid is 24-char base64.)
+
+### Auth crypto (confirmed from `encodeCryptData` / `decodeCryptData` / `AuthResponse`)
+
+```
+key        = MD5(apikey_string)                 # 16 raw bytes (CryptoJS Hex.parse(MD5(apikey).toString()))
+iv         = b"0000000000000000"                # the 16 ASCII characters '0' (CryptoJS Utf8.parse)
+app_code   = Base64( AES-128-CBC/PKCS7( plaintext, key, iv ) )     # NOTE: Base64, not hex
+plaintext  = {"app_uuid":"<uuid4>","device_uuid":""}               # first auth; device_uuid filled on confirm
+```
+
+cmd 0 carries `app_code` as ASCII; the cmd-1 reply carries a Base64 `device_code` (48-byte ciphertext) which the app decrypts the same way to recover `device_uuid`, then sends cmd 2 (confirmAuth).
+
+### The write recipe that actually works (empirically determined)
+
+Auth only succeeds when **all** of these hold; otherwise the device silently ignores cmd 0 and drops the link:
+
+1. Device is in **pairing mode** (rear button) — the window is short and the device leaves it on its own.
+2. ATT **MTU negotiated to 247** before writing.
+3. The auth frame is written to `bbb0` in **20-byte fragments with write-without-response**. A single write (even at MTU 247) got no reply; fragmented writes at MTU 23 got no reply.
+
+Under those conditions the device replied `cmd_id 1` with a valid `device_code`. `getDeviceInfo` (cmd 9) works regardless of pairing mode and MTU.
+
+### Still open
+
+1. **device_code key.** The cmd-1 `device_code` did not decrypt to JSON with `MD5(apikey)` or the obvious variants. It likely folds in the session `app_uuid` or an app/server `app_secret_code`. `research/coolkit_ble.py:try_keys()` enumerates candidates; the next capture must use a **fixed** `app_uuid` so the key can be brute-matched (see `research/ckcrack.py`).
+2. **Measurement opcode.** Not in the base protocol. The owner reports the eWeLink app shows live T/H over BLE, so after a completed auth the device either pushes on a notify characteristic or answers a UIID-7038-specific opcode. Probe after auth (`research/ckprobe.py` / `ckcrack.py` listen windows). Passive subscription before auth yields nothing.
