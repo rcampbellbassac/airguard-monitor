@@ -30,3 +30,4 @@ Set the broker, topic prefix, and sensor channels in the ignored `config.json`. 
 Use a service supervisor to run the receiver command on each machine and the dashboard command once. The dashboard listens on loopback port 8731 by default. For remote access, front it with an authenticated reverse proxy. Protect both the page and `/api/state`. Keep runtime settings, MQTT traffic, and sensor readings out of the public repository.
 
 For a standalone receiver, omit the `mqtt` block and pass `--state-file /path/to/private/state.json` to the scan command. The parent directory must already exist. The scanner updates the file every 15 seconds and does not need network access in this mode.
+Pass `serve --state-file /path/to/private/state.json` to include that receiver in the dashboard without MQTT. Repeat the option for multiple local snapshots.

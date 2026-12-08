@@ -63,7 +63,7 @@ async def scan(config, client, receiver, state_file):
                 client.publish(f"{config['prefix']}/receiver/{receiver}", payload, qos=1, retain=True)
 
 
-def serve(config, address, port):
+def serve(config, address, port, state_files):
     sensors = {
         sensor_id: {"id": sensor_id, "label": sensor["label"], "temperature": None, "humidity": None, "updated_at": None}
         for sensor_id, sensor in config["sensors"].items()
@@ -107,7 +107,16 @@ def serve(config, address, port):
             if self.path != "/api/state":
                 return super().do_GET()
             with lock:
-                data = json.dumps({"sensors": list(sensors.values()), "receivers": list(receivers.values())}).encode()
+                snapshots = receivers.copy()
+                readings = [reading.copy() for reading in sensors.values()]
+            for state_file in state_files:
+                try:
+                    state = json.loads(state_file.read_text())
+                except (OSError, ValueError):
+                    continue
+                if isinstance(state, dict) and isinstance(state.get("id"), str) and isinstance(state.get("sensors"), list):
+                    snapshots[state["id"]] = state
+            data = json.dumps({"sensors": readings, "receivers": list(snapshots.values())}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
@@ -115,13 +124,14 @@ def serve(config, address, port):
             self.end_headers()
             self.wfile.write(data)
 
-    client = open_mqtt(config, subscribe, receive)
+    client = open_mqtt(config, subscribe, receive) if config.get("mqtt") else None
     try:
         with ThreadingHTTPServer((address, port), partial(Handler, directory=STATIC)) as server:
             server.serve_forever()
     finally:
-        client.disconnect()
-        client.loop_stop()
+        if client:
+            client.disconnect()
+            client.loop_stop()
 
 
 def main():
@@ -134,10 +144,11 @@ def main():
     dashboard = commands.add_parser("serve")
     dashboard.add_argument("--bind", default="127.0.0.1")
     dashboard.add_argument("--port", type=int, default=8731)
+    dashboard.add_argument("--state-file", type=Path, action="append", default=[], help="Include a local receiver snapshot")
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
     if args.command == "serve":
-        serve(config, args.bind, args.port)
+        serve(config, args.bind, args.port, args.state_file)
         return
     if not SAFE_ID.fullmatch(args.receiver):
         parser.error("--receiver must contain only letters, numbers, underscores or hyphens")
