@@ -35,7 +35,7 @@ def open_mqtt(config, on_connect=None, on_message=None):
     return client
 
 
-async def scan(config, client, receiver):
+async def scan(config, client, receiver, state_file):
     from bleak import BleakScanner
 
     addresses = {
@@ -54,8 +54,13 @@ async def scan(config, client, receiver):
         while True:
             await asyncio.sleep(15)
             state = {"id": receiver, "label": receiver, "updated_at": utc_now(), "sensors": list(seen.values())}
-            if client.is_connected():
-                client.publish(f"{config['prefix']}/receiver/{receiver}", json.dumps(state), qos=1, retain=True)
+            payload = json.dumps(state)
+            if state_file:
+                staging = state_file.with_suffix(".tmp")
+                staging.write_text(payload)
+                staging.replace(state_file)
+            if client and client.is_connected():
+                client.publish(f"{config['prefix']}/receiver/{receiver}", payload, qos=1, retain=True)
 
 
 def serve(config, address, port):
@@ -125,6 +130,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     scanner = commands.add_parser("scan")
     scanner.add_argument("--receiver", required=True)
+    scanner.add_argument("--state-file", type=Path, help="Also write an atomic snapshot for local monitoring")
     dashboard = commands.add_parser("serve")
     dashboard.add_argument("--bind", default="127.0.0.1")
     dashboard.add_argument("--port", type=int, default=8731)
@@ -135,12 +141,15 @@ def main():
         return
     if not SAFE_ID.fullmatch(args.receiver):
         parser.error("--receiver must contain only letters, numbers, underscores or hyphens")
-    client = open_mqtt(config)
+    if not config.get("mqtt") and not args.state_file:
+        parser.error("the scanner needs MQTT or --state-file")
+    client = open_mqtt(config) if config.get("mqtt") else None
     try:
-        asyncio.run(scan(config, client, args.receiver))
+        asyncio.run(scan(config, client, args.receiver, args.state_file))
     finally:
-        client.disconnect()
-        client.loop_stop()
+        if client:
+            client.disconnect()
+            client.loop_stop()
 
 
 if __name__ == "__main__":
