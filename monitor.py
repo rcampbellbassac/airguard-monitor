@@ -188,6 +188,15 @@ async def scan(config, client, receiver, state_file, key_file: Path | None = Non
         if sensor.get("bluetooth") and (key := resolve_sensor_key(sensor_id, sensor, key_map))
     }
     seen: dict[str, dict] = {}
+    if state_file and state_file.exists():
+        try:
+            prev = json.loads(state_file.read_text())
+            for obs in prev.get("sensors") or []:
+                sid = obs.get("id")
+                if sid in config["sensors"]:
+                    seen[sid] = dict(obs)
+        except (OSError, ValueError):
+            pass
     devices: dict[str, object] = {}
     discovery_published = False
 
@@ -239,8 +248,19 @@ async def scan(config, client, receiver, state_file, key_file: Path | None = Non
                 if seen and last_seen_ts and (now_wall - last_seen_ts) > 600:
                     continue
                 attempted += 1
-                try:
-                    reading = await coolkit_ble.poll_sensor(addr, sk, device=devices.get(sensor_id))
+                reading = None
+                last_exc = None
+                for attempt in range(2):
+                    try:
+                        dev = devices.get(sensor_id) if attempt == 0 else None
+                        reading = await coolkit_ble.poll_sensor(addr, sk, device=dev)
+                        break
+                    except Exception as exc:
+                        last_exc = exc
+                        devices.pop(sensor_id, None)
+                        if attempt == 0:
+                            await asyncio.sleep(2.0)
+                if reading is not None:
                     ts = utc_now()
                     entry = seen.setdefault(sensor_id, {"id": sensor_id})
                     entry.update(
@@ -258,6 +278,7 @@ async def scan(config, client, receiver, state_file, key_file: Path | None = Non
                         reading["humidity"],
                         reading["battery"],
                     )
+                    flush()
                     if client and client.is_connected():
                         if not discovery_published:
                             publish_ha_discovery(client, config)
@@ -276,9 +297,8 @@ async def scan(config, client, receiver, state_file, key_file: Path | None = Non
                             qos=1,
                             retain=True,
                         )
-                except Exception as exc:
-                    devices.pop(sensor_id, None)
-                    LOG.warning("BLE poll failed for %s: %s: %s", sensor_id, type(exc).__name__, exc)
+                else:
+                    LOG.warning("BLE poll failed for %s: %s: %s", sensor_id, type(last_exc).__name__, last_exc)
                 await asyncio.sleep(1.5)
             flush()
             if succeeded > 0:
@@ -377,6 +397,10 @@ def serve(config, address, port, state_files):
                     if sid in merged:
                         ts = obs.get("reading_at") or obs.get("last_seen") or snap.get("updated_at")
                         apply_reading(merged[sid], obs, receiver_id, ts)
+            with lock:
+                for sid, reading in merged.items():
+                    if reading.get("temperature") is not None:
+                        apply_reading(sensors[sid], reading, reading.get("source") or "", reading.get("updated_at"))
             data = json.dumps({"sensors": list(merged.values()), "receivers": list(snapshots.values())}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
