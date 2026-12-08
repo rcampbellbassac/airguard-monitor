@@ -6,6 +6,7 @@ A private dashboard and local telemetry collector for SONOFF AirGuard TH (SNZB-0
 
 - **Local Bluetooth (CoolKit BLE):** Passive advertisements report visibility and RSSI. With each sensor's 32-hex-char `secretKey` (`MD5(device_apikey)`) stored in a private local key file outside Git, `monitor.py scan` authenticates locally (`cmd 0 -> 1 -> 2 -> 3`) and reads live battery (`0x0101 -> 0x0102`) and temperature/humidity (`0x0110 -> 0x0111`).
 - **Home Assistant MQTT Auto-Discovery:** When an `mqtt` block is configured, `monitor.py scan` publishes retained Home Assistant discovery configs (`homeassistant/sensor/<prefix>_<id>_{temperature,humidity,battery,rssi}/config`) and state payloads (`<prefix>/sensor/<id>/state`).
+- **Home Assistant local webhook (no MQTT broker or HA token required):** Install [ha-package/airguard.yaml](ha-package/airguard.yaml) in Home Assistant's `packages/` directory, add `airguard_webhook: <secret>` to `secrets.yaml`, and periodically run `monitor.py push-ha --ha-url http://homeassistant.local:8123 --webhook-file /path/to/mode600/webhook_id`.
 - **Zigbee (optional):** Standard Zigbee2MQTT topics remain supported alongside or instead of BLE. Note that SONOFF documents that joining Zigbee disables Bluetooth Proximity Mode.
 
 See [PROTOCOL.md](PROTOCOL.md) for the full CoolKit BLE protocol derivation and [research/README.md](research/README.md) for standalone BLE tools.

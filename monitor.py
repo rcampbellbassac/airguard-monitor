@@ -10,8 +10,11 @@ import math
 import os
 from pathlib import Path
 import re
+import stat
 from threading import Lock
 import time
+import urllib.error
+import urllib.request
 
 import paho.mqtt.client as mqtt
 
@@ -334,6 +337,33 @@ def serve(config, address, port, state_files):
             client.loop_stop()
 
 
+def push_ha(state_url: str, ha_url: str, webhook_file: Path, timeout: float = 15.0):
+    """Fetch merged sensor state from the local dashboard API and POST it to a local-only HA webhook."""
+    wf = webhook_file.expanduser()
+    st = wf.stat()
+    if stat.S_IMODE(st.st_mode) & 0o077:
+        raise RuntimeError(f"{wf} must be mode 600")
+    hook = wf.read_text().strip()
+    if len(hook) < 24:
+        raise RuntimeError(f"{wf} webhook id is too short")
+    with urllib.request.urlopen(state_url, timeout=timeout) as resp:
+        state_bytes = resp.read()
+    # Validate JSON before forwarding
+    json.loads(state_bytes)
+    req = urllib.request.Request(
+        f"{ha_url.rstrip('/')}/api/webhook/{hook}",
+        data=state_bytes,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            resp.read()
+    except urllib.error.URLError as exc:
+        # Never leak the webhook URL in error output
+        raise RuntimeError(f"HA webhook push failed: {type(exc).__name__}: {getattr(exc, 'reason', exc)}") from None
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -348,7 +378,14 @@ def main():
     dashboard.add_argument("--bind", default="127.0.0.1")
     dashboard.add_argument("--port", type=int, default=8731)
     dashboard.add_argument("--state-file", type=Path, action="append", default=[], help="Include a local receiver snapshot")
+    pusher = commands.add_parser("push-ha")
+    pusher.add_argument("--state-url", default="http://127.0.0.1:8731/api/state")
+    pusher.add_argument("--ha-url", required=True, help="Local Home Assistant base URL, e.g. http://homeassistant.local:8123")
+    pusher.add_argument("--webhook-file", type=Path, required=True, help="Mode-600 file containing the HA webhook ID")
     args = parser.parse_args()
+    if args.command == "push-ha":
+        push_ha(args.state_url, args.ha_url, args.webhook_file)
+        return
     config = json.loads(args.config.read_text())
     if args.command == "serve":
         serve(config, args.bind, args.port, args.state_file)

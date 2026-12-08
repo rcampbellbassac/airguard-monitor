@@ -1,0 +1,110 @@
+# AirGuard local Bluetooth telemetry via local-only webhook push from a local receiver.
+# Add `airguard_webhook: <64-hex-char secret>` to /config/secrets.yaml.
+# Home Assistant automatically converts °C measurements to your configured unit system (°F / °C).
+template:
+  - triggers:
+      - trigger: webhook
+        webhook_id: !secret airguard_webhook
+        allowed_methods:
+          - POST
+        local_only: true
+    sensor:
+      - name: "AirGuard 1 Temperature"
+        unique_id: airguard_sensor_1_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        availability: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+          {{ s.temperature is number }}
+        state: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+          {{ s.temperature }}
+        attributes:
+          updated_at: >-
+            {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+            {{ s.updated_at | default(none) }}
+          source: >-
+            {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+            {{ s.source | default(none) }}
+
+      - name: "AirGuard 1 Humidity"
+        unique_id: airguard_sensor_1_humidity
+        device_class: humidity
+        state_class: measurement
+        unit_of_measurement: "%"
+        availability: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+          {{ s.humidity is number }}
+        state: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+          {{ s.humidity }}
+        attributes:
+          updated_at: >-
+            {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+            {{ s.updated_at | default(none) }}
+          source: >-
+            {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+            {{ s.source | default(none) }}
+
+      - name: "AirGuard 1 Battery"
+        unique_id: airguard_sensor_1_battery
+        device_class: battery
+        state_class: measurement
+        unit_of_measurement: "%"
+        availability: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+          {{ s.battery is number }}
+        state: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-1') | list | first) | default({}) %}
+          {{ s.battery | int }}
+
+      - name: "AirGuard 2 Temperature"
+        unique_id: airguard_sensor_2_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        availability: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+          {{ s.temperature is number }}
+        state: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+          {{ s.temperature }}
+        attributes:
+          updated_at: >-
+            {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+            {{ s.updated_at | default(none) }}
+          source: >-
+            {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+            {{ s.source | default(none) }}
+
+      - name: "AirGuard 2 Humidity"
+        unique_id: airguard_sensor_2_humidity
+        device_class: humidity
+        state_class: measurement
+        unit_of_measurement: "%"
+        availability: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+          {{ s.humidity is number }}
+        state: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+          {{ s.humidity }}
+        attributes:
+          updated_at: >-
+            {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+            {{ s.updated_at | default(none) }}
+          source: >-
+            {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+            {{ s.source | default(none) }}
+
+      - name: "AirGuard 2 Battery"
+        unique_id: airguard_sensor_2_battery
+        device_class: battery
+        state_class: measurement
+        unit_of_measurement: "%"
+        availability: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+          {{ s.battery is number }}
+        state: >-
+          {% set s = (trigger.json.sensors | selectattr('id', 'eq', 'sensor-2') | list | first) | default({}) %}
+          {{ s.battery | int }}
