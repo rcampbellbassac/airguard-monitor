@@ -1,51 +1,53 @@
-# research/ — CoolKit BLE reverse-engineering tools
+# research/ — CoolKit BLE tools for SONOFF SNZB-02DR2
 
-Clean-room reimplementation of the eWeLink **CoolKit BLE** control/auth protocol,
-reconstructed from the public Android APK and live-verified against a factory-fresh
-SONOFF SNZB-02DR2. No vendor app, no cloud. See [../PROTOCOL.md](../PROTOCOL.md)
-("Live BLE verification (2026-12-07)") for the derivation.
+Clean-room reimplementation of the eWeLink **CoolKit BLE** authentication and
+post-auth sensor telemetry protocol, reconstructed from the public Android APK
+and live-verified against SONOFF SNZB-02DR2 (AirGuard TH, UIID 7038) hardware.
+See [../PROTOCOL.md](../PROTOCOL.md) for the full protocol derivation.
 
-These scripts contain **no device secrets**: the BLE address is a command-line
-argument and the `apikey` is read live from the device over BLE (`getDeviceInfo`).
+These scripts contain **no device secrets**: the BLE address and per-device
+`secretKey` are supplied at runtime via environment variables or a private local
+key file kept outside the repository.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `coolkit_ble.py` | The library. Framing, AES/Base64 crypto, `getDeviceInfo` parse, `connect_and_auth()`, `try_keys()` for the device_code. Importable + runnable. |
-| `ckcrack.py` | **Primary next step.** Retry-loops auth with a FIXED `app_uuid`, then tries to crack the cmd-1 `device_code` key, listens for a measurement push, and attempts confirmAuth (cmd 2). |
-| `ckfinal.py` | The write-mode matrix that first proved auth works (single vs fragmented, resp vs no-resp). Kept for reference. |
-| `ckprobe.py` | Subscribes to every notify characteristic and watches for spontaneous data after auth. |
+| `coolkit_ble.py` | Working library and CLI. Implements `getDeviceInfo` decryption, full `cmd 0 -> 1 -> 2 -> 3` authentication (no pairing mode required), and XOR-masked post-auth control requests (`0x0101` battery, `0x0110` temperature/humidity). |
+| `ckcrack.py` | Earlier pre-key-discovery test script (kept for history). |
+| `ckfinal.py` | Earlier write-mode matrix script (kept for history). |
+| `ckprobe.py` | Earlier post-auth notify listener (kept for history). |
 
 ## Requirements
 
-A Python venv with `bleak` and `pycryptodome`. The repo's `.venv` has them:
+A Python venv with `bleak` and `pycryptodome`, e.g.:
 `~/Source/airguard-monitor/.venv/bin/python`.
 
-## How to run (the device must be in PAIRING MODE)
+## Usage
+
+Supply the device's 32-hex-char `secretKey` (`MD5(device_apikey)`) via
+`AIRGUARD_SECRET_KEY` or a private mode-600 JSON file:
 
 ```bash
 cd research
-PYTHONPATH=. ~/Source/airguard-monitor/.venv/bin/python ckcrack.py <BLE-ADDRESS>
+~/Source/airguard-monitor/.venv/bin/python coolkit_ble.py <BLE-ADDRESS> \
+  --key-file ~/.config/airguard-monitor/device_keys.json \
+  --device-id <DEVICE-ID>
 ```
 
-### The write recipe that works (empirically determined — all required)
+### Verified protocol summary
 
-1. Device in **pairing mode** (rear button; short window, retry in a loop).
-2. ATT **MTU negotiated to 247** before writing (`coolkit_ble.negotiate_mtu`).
-3. Auth frame written to `bbb0` in **20-byte fragments, write-without-response**.
-
-`getDeviceInfo` (cmd 9) works without pairing mode or MTU negotiation; auth (cmd 0)
-needs all three. Timing matters: the pairing window expires quickly and auth only
-succeeded on fresh connection attempts made right after the button press, so
-`ckcrack.py` retries.
-
-## Open problems
-
-1. **device_code key** — the cmd-1 reply didn't decrypt with `MD5(apikey)`. Capture
-   one with the fixed `app_uuid` (ckcrack already pins it) and extend `try_keys()`.
-   Suspect it folds in `app_uuid` or an `app_secret_code`.
-2. **Measurement opcode** — not in the base protocol (all 8 commands are
-   provisioning/info). Owner reports the eWeLink app shows live T/H over BLE, so
-   after a completed auth the device likely pushes on a notify char or answers a
-   UIID-7038-specific opcode. Probe after auth.
+1. Negotiate ATT MTU 247 and subscribe to `0000bbb1`.
+2. Authenticate on `0000bbb0` using `key = bytes.fromhex(secretKey)` and
+   `iv = b"0000000000000000"` (write frames > 20 bytes in 20-byte chunks with
+   `response=False`):
+   - `cmd 0`: Base64 AES-128-CBC/PKCS7 of a bare UUID string (`app_uuid`).
+   - `cmd 1`: device returns Base64 AES-128-CBC/PKCS7 of `device_uuid`.
+   - `cmd 2`: Base64 AES-128-CBC/PKCS7 of `f"{app_uuid}_{device_uuid}"`.
+   - `cmd 3`: device returns `0x00` on success.
+   No pairing button press is required once `secretKey` is known.
+3. Send XOR-masked control frames (`<u16 LE cmd><u16 LE len><xor([0x02, tsn, ...], key)>`):
+   - `0x0101` -> `0x0102`: battery percentage (`body[0]`).
+   - `0x0110` -> `0x0111`: live temperature & humidity (`<HH`, 2x uint16 LE;
+     `raw_rh / 100.0` is %RH, `raw_temp` bit/offset check against physical LCD
+     in progress).

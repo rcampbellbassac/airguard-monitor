@@ -140,5 +140,54 @@ Under those conditions the device replied `cmd_id 1` with a valid `device_code`.
 
 ### Still open
 
-1. **device_code key.** The cmd-1 `device_code` did not decrypt to JSON with `MD5(apikey)` or the obvious variants. It likely folds in the session `app_uuid` or an app/server `app_secret_code`. `research/coolkit_ble.py:try_keys()` enumerates candidates; the next capture must use a **fixed** `app_uuid` so the key can be brute-matched (see `research/ckcrack.py`).
-2. **Measurement opcode.** Not in the base protocol. The owner reports the eWeLink app shows live T/H over BLE, so after a completed auth the device either pushes on a notify characteristic or answers a UIID-7038-specific opcode. Probe after auth (`research/ckprobe.py` / `ckcrack.py` listen windows). Passive subscription before auth yields nothing.
+1. **device_code key.** (Solved in the follow-up pass below.)
+2. **Measurement opcode.** (Solved in the follow-up pass below.)
+
+---
+
+## Full BLE auth and telemetry decode (2026-12-07, late)
+
+A deeper pass through the Hermes bytecode (`BlueToothPairStepFactory`, `BLEManager`, and `BluetoothHandler` / `EncryptUtils`) resolved both open items and produced live battery, temperature, and humidity responses from both SNZB-02DR2 units over local BLE.
+
+### Corrections to the earlier auth notes
+
+1. **`getDeviceInfo` (`cmd 9` -> `cmd 10`) returns *encrypted* `apikey` and `chipid`.**
+   In `BlueToothPairStepFactory.getDeviceMetaFromDevice`, both fields are decrypted with AES-128-CBC/PKCS7 using `key = bytes.fromhex(secretKey)` and `iv = b"0000000000000000"`. The raw `secretKey` is a 32-hex-character string equal to `MD5(plaintext_apikey)`.
+2. **Auth (`cmd 0` -> `cmd 1` -> `cmd 2` -> `cmd 3`) uses bare strings, not JSON, and works without pairing mode.**
+   - `cmd 0` (`blueToothAuth`): `Base64(AES-128-CBC(key, IV, app_uuid))` where `app_uuid` is a bare UUID string.
+   - `cmd 1`: device returns `Base64(AES-128-CBC(key, IV, device_uuid))` (64 Base64 chars = 48 bytes = 36-char UUID + 12B PKCS7).
+   - `cmd 2` (`blueToothConfirmAuth`): `Base64(AES-128-CBC(key, IV, f"{app_uuid}_{device_uuid}"))`.
+   - `cmd 3`: device replies with 1 byte: `0x00` = authenticated.
+   - Once the real `secretKey` is used, full authentication succeeds on normal connections without pressing the rear pairing button.
+3. **Key provenance.**
+   Each device's factory `secretKey` is stored in CoolKit's backend and queried once per `deviceid` via the regional v2 endpoint (`GET https://us-apia.coolkit.cc/v2/device/fdbaseinfo?deviceid=<id>`). For non-China deployments, `us-apia.coolkit.cc` resolves to AWS `us-west-1` and accepts a guest bearer token from `POST /v2/user/anonymous-login` — no phone app installation and no `.cn` host required. Once cached locally, all BLE sessions are 100% offline.
+
+### Post-auth XOR-masked sensor protocol (live-verified on `bbb0` / `bbb1`)
+
+After `cmd 3` returns `0x00`, the SNZB-02DR2 speaks CoolKit's `BluetoothHandler` / `EncryptUtils` binary control protocol on `bbb0` / `bbb1`:
+
+```
+Frame:     <uint16 LE cmd_id><uint16 LE data_len><xor_payload[data_len]>
+Plaintext: <uint8 flags><uint8 tsn><content...>
+XOR mask:  ciphertext[i] = plaintext[i] ^ key[i % 16]    # key = bytes.fromhex(secretKey)
+```
+
+- `flags`: bit 0 = `Source` (`0` = app, `1` = device), bit 1 = `NeedResponse` (`1` = true). Requests from the host use `0x02`; device responses arrive with `0x09`.
+- `tsn`: 1-byte incrementing transaction sequence number (`1..255`), echoed back in the response.
+
+Verified read commands on SNZB-02DR2 (UIID 7038):
+
+| Request | Response | Payload (after `flags`, `tsn`) | Meaning |
+| --- | --- | --- | --- |
+| `0x0101` | `0x0102` | `1 byte` (`uint8`) | Battery level percentage (e.g. `0x64` = 100%) |
+| `0x0110` | `0x0111` | `4 bytes` (`<HH`, 2x `uint16 LE`) | Live temperature (`raw_t`) and relative humidity (`raw_rh / 100.0` = %RH) |
+| `0x0115` | `0x0116` | `6 bytes` | Sensor calibration/offset block (all zeros on an untouched unit) |
+| `0x0117` | `0x0118` | `1 byte` | Display/unit setting (`0x00` on factory default) |
+| `0x0119` | `0x011A` | `11 bytes` | Reporting threshold/interval config (`<HHH B HH` observed on factory default: temp delta 20 / min 5s / max 3600s, RH delta 100 / min 5s / max 3600s) |
+| `0x010C` | `0x010D` | multi-frame | Stored history records (`0xFF`-filled when empty) |
+| (write cmds) | `0xFFFF` | `2 bytes` | Common status ACK (`0x00 0x00` = success) |
+
+### Remaining verification item
+
+- Confirm the exact `raw_t` encoding in `0x0111` against the physical LCD on both units (an untouched unit returned `raw_t = 1870` = `18.70 °C`, `raw_rh = 4940` = `49.40%`; a unit that had earlier received empty-payload probes on write opcodes returned `raw_t` with bit `0x1000` / `+4096` or an offset set, which needs a physical LCD cross-check).
+- Wire `research/coolkit_ble.py` into `monitor.py` so the receivers publish real local BLE temperature, humidity, and battery readings to the dashboard and Home Assistant.
