@@ -17,3 +17,17 @@ The [SONOFF manual](https://support.sonoff.tech/snzb-02dr2-usermanual/) document
 The [Zigbee2MQTT device definition](https://www.zigbee2mqtt.io/devices/SNZB-02DR2.html) uses standard Zigbee temperature and relative humidity clusters for local measurements. It also supports model-specific configuration and remote display inputs. The [SONOFF product documentation](https://sonoff.tech/en-uk/products/sonoff-airguard-th-3-6-lcd-zigbee-temperature-and-humidity-sensor-snzb-02dr2) explains that joining Zigbee disables Bluetooth Proximity Mode.
 
 The [public Zigbee OTA image](https://github.com/Koenkk/zigbee-OTA/pull/1297) for firmware 1.0.5 contains a vendor subelement (`0xf000`) with nearly uniform byte frequencies. Ordinary string inspection did not reveal a usable protocol or symbols. It is not a source release, and the payload's byte distribution alone does not establish its encoding.
+
+## Client and packet analysis
+
+A host-side HCI capture independently confirmed the `hello` and empty read responses for one unit. ATT descriptor writes enabled notifications successfully, with no Handle Value Notification or Indication received during the session. A second-unit connection timed out in that capture. The raw trace was discarded after inspection.
+
+Static inspection of the Hermes bundle in the [official eWeLink Android download](https://ewelink.cc/dl_en.html) gave the following roles. The client was neither installed nor executed.
+
+| Characteristics | Client role |
+| --- | --- |
+| `bbb0` / `bbb1` | Device control write / read |
+| `bba0` / `bba1` | OTA control write / read |
+| `bba2` / `bba3` | OTA transfer write / read |
+
+The shared Bluetooth manager subscribes to the channels, authenticates according to the device protocol, and routes received data to device-specific bundles. The inspected base bundle contained shared Bluetooth transport and authentication code. No SNZB-02DR2 measurement parser was identified in it. No vendor code or credentials are included in this repository.
