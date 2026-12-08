@@ -31,3 +31,7 @@ Static inspection of the Hermes bundle in the [official eWeLink Android download
 | `bba2` / `bba3` | OTA transfer write / read |
 
 The shared Bluetooth manager subscribes to the channels, authenticates according to the device protocol, and routes received data to device-specific bundles. The inspected base bundle contained shared Bluetooth transport and authentication code. No SNZB-02DR2 measurement parser was identified in it. No vendor code or credentials are included in this repository.
+
+## Pairing-window comparison
+
+The user reopened pairing on each unit with the rear button. Both were visible to the Linux scanner without service-data or manufacturer-data payloads. Each unit connected in a separate retry during the test. Both returned `hello` on `bbb1`, empty values on `bba1` and `bba3`, and no measurement notifications after subscription. One concurrent connection attempt timed out. Opening the pairing window did not produce any decoded measurements.
