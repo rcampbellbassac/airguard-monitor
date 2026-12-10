@@ -25,7 +25,7 @@ Set sensor labels, Bluetooth addresses, `device_id`s, and `key_file` (pointing t
 
 ```sh
 .venv/bin/python monitor.py scan --receiver receiver-1 --state-file /path/to/private/state.json
-.venv/bin/python monitor.py serve --state-file /path/to/private/state.json
+.venv/bin/python monitor.py serve --state-file /path/to/private/state.json --history-db /path/to/private/history.db
 ```
 
-Repeat `--state-file` on `serve` to merge snapshots from multiple receivers (the dashboard displays the freshest reading across all receivers and MQTT). The dashboard listens on loopback port `8731` by default; front it with an authenticated reverse proxy for remote access, and keep runtime configs, keys, and readings out of Git.
+Repeat `--state-file` on `serve` to merge snapshots from multiple receivers (the dashboard displays the freshest reading across all receivers and MQTT). Pass `--history-db` to record time-series readings in SQLite and power the interactive charts, range summaries, history table, and CSV export (`/api/history`, `/api/history.csv`). Secondary receivers can pass `--peer-state-file` to stay passive while a primary receiver’s readings are fresh and fall back to active BLE polling automatically if the primary goes offline. The dashboard is an installable dark/light PWA listening on loopback port `8731` by default; front it with an authenticated reverse proxy for remote access, and keep runtime configs, keys, and readings out of Git.

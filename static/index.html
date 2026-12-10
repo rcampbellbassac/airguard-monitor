@@ -1,26 +1,154 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="auto">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Local Bluetooth temperature, humidity, and climate history monitor.">
+  <meta name="theme-color" content="#0f172a" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AirGuard">
   <title>AirGuard Monitor</title>
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <script>
+    (function () {
+      var t = localStorage.getItem("ag-theme") || "auto";
+      document.documentElement.setAttribute("data-theme", t);
+      var dark = t === "dark" || (t === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      var meta = document.getElementById("meta-theme-color");
+      if (meta) meta.setAttribute("content", dark ? "#0b1120" : "#f1f5f9");
+    })();
+  </script>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <main>
-    <header class="masthead">
-      <h1>AirGuard Monitor</h1>
-      <p id="connection" role="status">Connecting</p>
-    </header>
-    <section aria-labelledby="readings-heading">
-      <h2 id="readings-heading">Sensor readings</h2>
-      <div id="sensors" class="cards"><p>Loading sensors…</p></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="/icons/icon.svg" alt="" class="brand-icon" width="32" height="32">
+        <div>
+          <h1>AirGuard</h1>
+          <div class="status-line">
+            <span id="status-dot" class="dot" aria-hidden="true"></span>
+            <span id="connection" role="status">Connecting…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="segmented" role="group" aria-label="Temperature unit">
+          <button type="button" class="seg-btn" data-unit="F" aria-pressed="true">°F</button>
+          <button type="button" class="seg-btn" data-unit="C" aria-pressed="false">°C</button>
+        </div>
+        <button type="button" id="theme-toggle" class="icon-btn" title="Switch theme (Auto / Dark / Light)" aria-label="Switch theme">
+          <span id="theme-icon" aria-hidden="true"></span>
+          <span id="theme-label" class="btn-label">Auto</span>
+        </button>
+        <button type="button" id="install-btn" class="install-btn" hidden>Install</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section aria-labelledby="live-heading">
+      <div class="section-head">
+        <h2 id="live-heading">Live readings</h2>
+        <button type="button" id="refresh-btn" class="ghost-btn" title="Refresh now">Refresh</button>
+      </div>
+      <div id="sensors" class="sensor-grid">
+        <div class="card skeleton">Loading sensors…</div>
+      </div>
     </section>
-    <section aria-labelledby="receivers-heading">
-      <h2 id="receivers-heading">Bluetooth receivers</h2>
-      <div id="receivers" class="cards"><p>Loading receivers…</p></div>
+
+    <section class="panel" aria-labelledby="charts-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="charts-heading">Trends &amp; charts</h2>
+          <p id="chart-subtitle" class="muted">Hover or drag across a chart to inspect readings</p>
+        </div>
+        <div class="toolbar">
+          <div id="range-group" class="segmented" role="group" aria-label="Time range">
+            <button type="button" class="seg-btn" data-range="6h">6H</button>
+            <button type="button" class="seg-btn active" data-range="24h">24H</button>
+            <button type="button" class="seg-btn" data-range="7d">7D</button>
+            <button type="button" class="seg-btn" data-range="30d">30D</button>
+            <button type="button" class="seg-btn" data-range="all">All</button>
+          </div>
+          <div id="sensor-filters" class="chip-group" role="group" aria-label="Filter sensors"></div>
+        </div>
+      </div>
+
+      <div id="hover-bar" class="hover-bar" aria-live="polite">
+        <span class="muted">Move pointer or drag over chart to inspect exact values</span>
+      </div>
+
+      <div class="charts-stack">
+        <div class="chart-box">
+          <div class="chart-header">
+            <span class="chart-title">Temperature</span>
+            <span id="temp-legend" class="chart-legend"></span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="temp-chart" aria-label="Temperature history chart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <div class="chart-header">
+            <span class="chart-title">Relative Humidity</span>
+            <span id="hum-legend" class="chart-legend"></span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="hum-chart" aria-label="Humidity history chart"></canvas>
+          </div>
+        </div>
+      </div>
     </section>
+
+    <section class="panel" aria-labelledby="history-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="history-heading">History</h2>
+          <p id="history-meta" class="muted">Summary and recent logged readings</p>
+        </div>
+        <div class="toolbar">
+          <a id="csv-download" class="ghost-btn" href="/api/history.csv?range=24h" download>Export CSV</a>
+        </div>
+      </div>
+
+      <div id="stats-grid" class="stats-grid"></div>
+
+      <div class="table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Sensor</th>
+              <th class="num">Temp</th>
+              <th class="num">Humidity</th>
+              <th class="num hide-xs">Battery</th>
+              <th class="hide-sm">Source</th>
+            </tr>
+          </thead>
+          <tbody id="history-body">
+            <tr><td colspan="6" class="muted">Loading history…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <details class="panel receivers-panel">
+      <summary class="receivers-summary">
+        <span>Bluetooth receivers</span>
+        <span id="receiver-summary" class="muted">Loading…</span>
+      </summary>
+      <div id="receivers" class="receiver-grid"></div>
+    </details>
   </main>
 </body>
 </html>
