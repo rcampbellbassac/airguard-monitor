@@ -1,9 +1,9 @@
-const CACHE_NAME = "airguard-shell-v2";
+const CACHE_NAME = "airguard-shell-v3";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
-  "/style.css",
-  "/app.js",
+  "/style.css?v=2",
+  "/app.js?v=2",
   "/manifest.webmanifest",
   "/icons/icon.svg",
   "/icons/icon-192.png",

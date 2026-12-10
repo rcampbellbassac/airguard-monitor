@@ -690,7 +690,7 @@ def serve(config, address, port, state_files, history_db: Path | None = None):
             if path == "/sw.js":
                 self.send_header("Cache-Control", "no-cache")
                 self.send_header("Service-Worker-Allowed", "/")
-            elif path in ("/manifest.webmanifest", "/", "/index.html"):
+            elif path in ("/manifest.webmanifest", "/", "/index.html", "/style.css", "/app.js"):
                 self.send_header("Cache-Control", "no-cache")
             super().end_headers()
 
